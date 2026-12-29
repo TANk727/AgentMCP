@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local records and results
+*.db
+*.sqlite
+*.sqlite3
+*.log
+/runs/
+
+# Hidden tests and answers: never commit these
+/hidden/
+*Test_Cases_and_Tasks*
+
+# Editors and systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Personal Claude Code settings
+.claude/settings.local.json
