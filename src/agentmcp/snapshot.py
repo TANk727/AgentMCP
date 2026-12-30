@@ -1,8 +1,9 @@
-"""Read a project's Python files, and save or load its starting copy."""
+"""Read a project's text files, and save or load its starting copy."""
 
 import io
 import json
 import os
+import secrets
 import sqlite3
 import sys
 import tokenize
@@ -21,22 +22,40 @@ IGNORED_FOLDERS = {".git", ".hg", ".svn", "__pycache__"}
 # one of these names to hide a file quietly.
 SKIPPED_FOLDERS = {".venv", "venv", "node_modules", "site-packages", ".tox", ".nox"}
 
+# Larger files are data, not code. Python files are read whatever their size.
+MAX_FILE_BYTES = 5_000_000
+
+# Change this when the saved format changes; old starting copies are then removed.
+FORMAT_VERSION = 2
+
 
 @dataclass(frozen=True)
 class ProjectFiles:
     root: Path
     texts: dict[str, str] = field(default_factory=dict)  # path -> contents
     errors: list[CheckError] = field(default_factory=list)
-    skipped_folders: list[str] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)
+
+    @property
+    def python_paths(self) -> list[str]:
+        return [path for path in self.texts if _is_python(path)]
 
 
 @dataclass(frozen=True)
 class Baseline:
-    """The starting copy: file contents and the warnings they already had."""
+    """The starting copy: the warnings that were already there.
+
+    For each file with a warning it also has a fingerprint of every line, to
+    recognise lines that did not change. It holds no source code.
+    """
 
     created_at: str
-    texts: dict[str, str]
     findings: list[Finding]
+    lines: dict[str, list[str]]
+
+
+def _is_python(path: str) -> bool:
+    return Path(path).suffix.lower() in PYTHON_SUFFIXES
 
 
 def decode_source(data: bytes) -> str:
@@ -71,27 +90,44 @@ def read_project(root: Path) -> ProjectFiles:
             if name in IGNORED_FOLDERS:
                 continue
             if name in SKIPPED_FOLDERS or path.is_symlink():
-                project.skipped_folders.append(relative(path))
+                project.skipped.append(relative(path))
             else:
                 keep.append(name)
         subfolders[:] = keep  # tells os.walk which folders to enter
 
         for name in sorted(filenames):
             path = Path(folder, name)
-            if path.suffix.lower() not in PYTHON_SUFFIXES:
-                continue
             if not path.resolve().is_relative_to(root):
                 project.errors.append(
                     CheckError(relative(path), "link to a file outside the project")
                 )
                 continue
             try:
-                project.texts[relative(path)] = decode_source(path.read_bytes())
+                _read_file(path, relative(path), project)
             except OSError as error:
                 project.errors.append(
                     CheckError(relative(path), error.strerror or "cannot be read")
                 )
     return project
+
+
+def _read_file(path: Path, name: str, project: ProjectFiles) -> None:
+    if not _is_python(name):
+        if path.stat().st_size > MAX_FILE_BYTES:
+            project.skipped.append(f"{name} (large file)")
+            return
+        with path.open("rb") as file:
+            start = file.read(8192)
+        if start.startswith((b"\xff\xfe", b"\xfe\xff")):
+            # Windows PowerShell writes this format. Betterleaks finds nothing in
+            # it and gives no error, so we must give one.
+            project.errors.append(
+                CheckError(name, "saved as UTF-16; save it as UTF-8 so it can be checked")
+            )
+            return
+        if b"\0" in start:
+            return  # an image, a program or another file that is not text
+    project.texts[name] = decode_source(path.read_bytes())
 
 
 def data_folder() -> Path:
@@ -112,35 +148,55 @@ class BaselineStore:
         self.folder = folder or data_folder()
 
     def _connect(self) -> sqlite3.Connection:
-        # 0o700: the copy contains source code, so only this user may open it.
+        # 0o700: only this user may open the folder.
         self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         connection = sqlite3.connect(self.folder / "agentmcp.sqlite3")
+        [version] = connection.execute("PRAGMA user_version").fetchone()
+        if version != FORMAT_VERSION:
+            # Version 1 kept source code. VACUUM removes it from the disk too.
+            connection.execute("DROP TABLE IF EXISTS baselines")
+            connection.commit()
+            connection.execute("VACUUM")
+            connection.execute(f"PRAGMA user_version = {FORMAT_VERSION}")
         connection.execute(
             "CREATE TABLE IF NOT EXISTS baselines ("
             "project TEXT PRIMARY KEY, created_at TEXT NOT NULL,"
-            "texts TEXT NOT NULL, findings TEXT NOT NULL)"
+            "findings TEXT NOT NULL, lines TEXT NOT NULL)"
         )
+        connection.execute("CREATE TABLE IF NOT EXISTS hash_key (value BLOB NOT NULL)")
+        connection.commit()
         return connection
+
+    def hash_key(self) -> bytes:
+        """The random key for fingerprints, made once on each computer."""
+        with closing(self._connect()) as connection, connection:
+            connection.execute(
+                "INSERT INTO hash_key SELECT ? WHERE NOT EXISTS (SELECT 1 FROM hash_key)",
+                (secrets.token_bytes(32),),
+            )
+            return connection.execute("SELECT value FROM hash_key").fetchone()[0]
 
     @staticmethod
     def _key(root: Path) -> str:
         # normcase: on Windows, C:\Work and c:\work are the same folder.
         return os.path.normcase(root.resolve())
 
-    def save(self, project: ProjectFiles, findings: list[Finding]) -> Baseline:
+    def save(
+        self, root: Path, findings: list[Finding], lines: dict[str, list[str]]
+    ) -> Baseline:
         baseline = Baseline(
             created_at=datetime.now(UTC).isoformat(timespec="seconds"),
-            texts=project.texts,
             findings=findings,
+            lines=lines,
         )
         with closing(self._connect()) as connection, connection:
             connection.execute(
                 "INSERT OR REPLACE INTO baselines VALUES (?, ?, ?, ?)",
                 (
-                    self._key(project.root),
+                    self._key(root),
                     baseline.created_at,
-                    json.dumps(baseline.texts),
                     json.dumps([asdict(finding) for finding in findings]),
+                    json.dumps(lines),
                 ),
             )
         return baseline
@@ -148,14 +204,14 @@ class BaselineStore:
     def load(self, root: Path) -> Baseline | None:
         with closing(self._connect()) as connection:
             row = connection.execute(
-                "SELECT created_at, texts, findings FROM baselines WHERE project = ?",
+                "SELECT created_at, findings, lines FROM baselines WHERE project = ?",
                 (self._key(root),),
             ).fetchone()
         if row is None:
             return None
-        created_at, texts, findings = row
+        created_at, findings, lines = row
         return Baseline(
             created_at,
-            json.loads(texts),
             [Finding(**finding) for finding in json.loads(findings)],
+            json.loads(lines),
         )

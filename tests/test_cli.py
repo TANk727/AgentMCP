@@ -18,7 +18,7 @@ def test_exit_codes_and_output(root, write, capsys):
     assert "no starting copy" in capsys.readouterr().err
 
     assert main(["baseline", project]) == 0
-    assert "1 Python file(s), 0 existing" in capsys.readouterr().out
+    assert "1 file(s), 0 existing" in capsys.readouterr().out
     assert main(["check", project]) == 0
 
     write("a.py", SHELL_CALL)

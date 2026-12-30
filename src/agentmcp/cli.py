@@ -46,12 +46,12 @@ def main(arguments: list[str] | None = None) -> int:
 
 
 def _baseline(project: Path, replace: bool) -> int:
-    baseline, scan = Service(project).create_baseline(replace)
+    baseline, check = Service(project).create_baseline(replace)
     print(
-        f"Starting copy saved: {len(baseline.texts)} Python file(s), "
+        f"Starting copy saved: {len(check.project.texts)} file(s), "
         f"{len(baseline.findings)} existing warning(s)."
     )
-    for error in scan.errors:
+    for error in check.errors:
         print(f"  not checked: {error.path or 'general'}: {error.reason}")
     return 0
 
@@ -91,13 +91,13 @@ def _print_report(report: CheckReport) -> None:
         print(f"  GONE     {_line(finding)}")
     for error in report.errors:
         print(f"  NOT CHECKED  {error.path or 'general'}: {error.reason}")
-    if report.skipped_folders:
-        print(f"Folders skipped: {', '.join(report.skipped_folders)}")
+    if report.skipped:
+        print(f"Skipped: {', '.join(report.skipped)}")
     print(f"Existing warnings still present: {report.existing_count}")
 
 
 def _line(finding: Finding) -> str:
-    hidden = " [has # nosec]" if finding.suppressed else ""
+    hidden = " [has an ignore comment]" if finding.suppressed else ""
     return (
         f"{finding.path}:{finding.line} {finding.rule_id} "
         f"{finding.severity}: {finding.message}{hidden}"

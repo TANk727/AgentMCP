@@ -22,9 +22,10 @@ class Finding:
     line: int  # the line the scanner points at
     start_line: int  # first and last line of the whole statement
     end_line: int
-    code: str  # the whole statement
+    code: str  # the whole statement, with passwords and keys hidden
+    code_id: str  # a fingerprint of the real code; equal code has an equal id
     scope: str  # enclosing class/function, such as "User.save"; "" at top level
-    suppressed: bool  # someone wrote "# nosec" on it
+    suppressed: bool  # someone wrote "# nosec" or "betterleaks:allow" on it
 
 
 @dataclass(frozen=True)
@@ -37,10 +38,17 @@ class CheckError:
 
 @dataclass(frozen=True)
 class ScanResult:
+    """What one scanner found.
+
+    "secrets" gives the real password or key behind a finding. It exists only in
+    memory, so that privacy.py can remove it. It must never be saved or shown.
+    """
+
     status: Status
     findings: list[Finding] = field(default_factory=list)
     errors: list[CheckError] = field(default_factory=list)
-    checked_paths: set[str] = field(default_factory=set)
+    unchecked_paths: set[str] = field(default_factory=set)
+    secrets: dict[Finding, str] = field(default_factory=dict, repr=False)
 
 
 @dataclass(frozen=True)
@@ -66,4 +74,4 @@ class CheckReport:
     not_checked: list[Finding]  # old warnings in files we could not check
     existing_count: int
     errors: list[CheckError]
-    skipped_folders: list[str]
+    skipped: list[str]  # folders and files left out on purpose

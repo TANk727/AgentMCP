@@ -14,9 +14,11 @@ from agentmcp.service import AgentMCPError, Service
 
 INSTRUCTIONS = """\
 AgentMCP reports security warnings that appeared since the developer saved a \
-starting copy of this project. Call check_project after changing Python files. \
+starting copy of this project. Call check_project after changing files. \
 Fix the cause of each new or changed warning and keep the feature working; \
-"# nosec" comments do not remove warnings. Only the developer may create or \
+comments such as "# nosec" do not remove warnings. Passwords and keys are shown \
+as <hidden>. To repair one, read it from an environment variable instead, and \
+tell the developer to replace the old key. Only the developer may create or \
 replace the starting copy."""
 
 

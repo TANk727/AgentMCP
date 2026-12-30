@@ -4,7 +4,7 @@ import subprocess
 import pytest
 from conftest import SHELL_CALL
 
-from agentmcp.scanners import bandit
+from agentmcp.scanners import common
 from agentmcp.scanners.bandit import BanditScanner
 from agentmcp.snapshot import read_project
 
@@ -22,7 +22,7 @@ def test_finds_a_problem_and_fills_in_the_record(root, write):
     result = scan(root)
     [finding] = by_rule(result, "B602")
     assert result.status == "ok"
-    assert result.checked_paths == {"app/tasks.py"}
+    assert result.unchecked_paths == set()
     assert (finding.path, finding.line, finding.scope) == ("app/tasks.py", 5, "run")
     assert finding.code == "    subprocess.run(command, shell=True)"
     assert finding.severity == "HIGH"
@@ -46,7 +46,7 @@ def test_syntax_error_is_partial_not_clean(root, write):
     write("bad.py", "def (\n")
     result = scan(root)
     assert result.status == "partial"
-    assert result.checked_paths == {"good.py"}
+    assert result.unchecked_paths == {"bad.py"}
     assert [error.path for error in result.errors] == ["bad.py"]
 
 
@@ -91,7 +91,7 @@ def test_windows_line_endings_and_page_breaks_keep_line_numbers(root, write):
 
 
 def test_many_files_are_split_into_batches(root, write, monkeypatch):
-    monkeypatch.setattr(bandit, "MAX_COMMAND_CHARACTERS", 30)
+    monkeypatch.setattr(common, "MAX_COMMAND_CHARACTERS", 30)
     for number in range(6):
         write(f"file{number}.py", "eval(x)\n")
     result = scan(root)

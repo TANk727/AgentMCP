@@ -25,19 +25,23 @@ class MatchResult:
 def match_findings(
     old: list[Finding],
     current: list[Finding],
-    old_texts: dict[str, str],
-    current_texts: dict[str, str],
-    unchecked_paths: set[str],
+    old_lines: dict[str, list[str]],
+    current_lines: dict[str, list[str]],
+    unchecked: set[tuple[str, str]],
 ) -> MatchResult:
     """Compare two sets of warnings.
 
-    unchecked_paths are files we could not check this time. Their old warnings
-    are "not checked": their absence tells us nothing.
+    The lines may be fingerprints of lines: only their equality matters.
+    unchecked lists each (scanner, file) that was not checked this time. Old
+    warnings from there are "not checked": their absence tells us nothing.
     """
-    result = MatchResult(
-        not_checked=[finding for finding in old if finding.path in unchecked_paths]
-    )
-    old_left = [finding for finding in old if finding.path not in unchecked_paths]
+    result = MatchResult()
+    old_left = []
+    for finding in old:
+        if (finding.scanner, finding.path) in unchecked:
+            result.not_checked.append(finding)
+        else:
+            old_left.append(finding)
     new_left = list(current)
     line_maps: dict[str, dict[int, int]] = {}
 
@@ -46,7 +50,7 @@ def match_findings(
         path = before.path
         if path not in line_maps:
             line_maps[path] = map_unchanged_lines(
-                old_texts.get(path, ""), current_texts.get(path, "")
+                old_lines.get(path, []), current_lines.get(path, [])
             )
         return line_maps[path].get(before.line)
 
@@ -54,7 +58,7 @@ def match_findings(
         return (a.scanner, a.rule_id) == (b.scanner, b.rule_id)
 
     def same_code(a: Finding, b: Finding) -> bool:
-        return same_rule(a, b) and _squash(a.code) == _squash(b.code)
+        return same_rule(a, b) and a.code_id == b.code_id
 
     def in_place(a: Finding, b: Finding) -> bool:
         return a.path == b.path and same_code(a, b) and expected_line(a) == b.line
@@ -90,16 +94,11 @@ def match_findings(
     return result
 
 
-def map_unchanged_lines(old: str, new: str) -> dict[int, int]:
+def map_unchanged_lines(old: list[str], new: list[str]) -> dict[int, int]:
     """Map old line numbers to new ones, for lines that were not edited."""
-    matcher = SequenceMatcher(None, old.split("\n"), new.split("\n"), autojunk=False)
+    matcher = SequenceMatcher(None, old, new, autojunk=False)
     return {
         block.a + offset + 1: block.b + offset + 1
         for block in matcher.get_matching_blocks()
         for offset in range(block.size)
     }
-
-
-def _squash(code: str) -> str:
-    """Ignore differences in spacing and indentation."""
-    return " ".join(code.split())

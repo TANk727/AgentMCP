@@ -4,7 +4,7 @@ A security framework for AI-assisted software development.
 
 AgentMCP checks code while an AI coding agent is writing it. It shows which security problems are new, sends them back to the agent, and checks whether each repair is real.
 
-> **Status:** first working version. It checks Python code with Bandit, separates new warnings from old ones, and answers a coding agent over MCP. Not built yet: watching for saved files, sending warnings automatically (for now the agent has to ask), checking repairs, and the other scanners.
+> **Status:** first working version. It checks Python code with Bandit, looks for passwords and keys with Betterleaks, separates new warnings from old ones, and answers a coding agent over MCP. Not built yet: watching for saved files, sending warnings automatically (for now the agent has to ask), checking repairs, and the other scanners.
 
 ## How it will work
 

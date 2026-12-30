@@ -21,7 +21,7 @@ def warnings_in(files):
                 found.append(
                     Finding(
                         "fake", "EVAL", "HIGH", "HIGH", "m", path,
-                        number, number, number, line, scope, False,
+                        number, number, number, line, " ".join(line.split()), scope, False,
                     )
                 )  # fmt: skip
     return found
@@ -29,7 +29,13 @@ def warnings_in(files):
 
 def compare(old, new, unchecked=()):
     current = [f for f in warnings_in(new) if f.path not in unchecked]
-    return match_findings(warnings_in(old), current, old, new, set(unchecked))
+    return match_findings(
+        warnings_in(old),
+        current,
+        {path: text.split("\n") for path, text in old.items()},
+        {path: text.split("\n") for path, text in new.items()},
+        {("fake", path) for path in unchecked},
+    )
 
 
 def counts(result):
@@ -136,9 +142,9 @@ def test_unchecked_file_is_never_resolved_and_never_the_source_of_a_move():
 def test_different_rules_never_match():
     [before] = warnings_in({"a.py": OLD})
     after = Finding(**{**vars(before), "rule_id": "OTHER"})
-    result = match_findings([before], [after], {"a.py": OLD}, {"a.py": OLD}, set())
+    result = match_findings([before], [after], {}, {}, set())
     assert counts(result) == {"new": 1, "resolved": 1}
 
 
 def test_line_map():
-    assert map_unchanged_lines("a\nb\nc", "new\na\nX\nc") == {1: 2, 3: 4}
+    assert map_unchanged_lines(list("abc"), list("naXc")) == {1: 2, 3: 4}
