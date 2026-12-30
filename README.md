@@ -4,7 +4,7 @@ A security framework for AI-assisted software development.
 
 AgentMCP checks code while an AI coding agent is writing it. It shows which security problems are new, sends them back to the agent, and checks whether each repair is real.
 
-> **Status:** planning. There is no working code yet.
+> **Status:** first working version. It checks Python code with Bandit, separates new warnings from old ones, and answers a coding agent over MCP. Not built yet: watching for saved files, sending warnings automatically (for now the agent has to ask), checking repairs, and the other scanners.
 
 ## How it will work
 
@@ -22,14 +22,53 @@ AgentMCP checks code while an AI coding agent is writing it. It shows which secu
 | Language | Python 3.14 |
 | Connection to the agent | Model Context Protocol (MCP) and a Claude Code hook |
 | Python code | Bandit |
-| Passwords and keys | Betterleaks or Gitleaks (to be chosen) |
+| Passwords and keys | Betterleaks |
 | Packages | OSV-Scanner |
 | Dockerfiles | Trivy |
 | Local records | SQLite |
 
+## Try it
+
+You need [uv](https://docs.astral.sh/uv/). It installs Python 3.14 if you do not have it. In the AgentMCP folder:
+
+```bash
+uv sync
+```
+
+Save a starting copy of the project you want to protect, **before** the agent begins:
+
+```bash
+uv run agentmcp baseline "path/to/project"
+```
+
+See what is new at any time:
+
+```bash
+uv run agentmcp check "path/to/project"
+```
+
+The exit code is 0 for nothing new, 1 for something to look at, and 2 if the check is not complete.
+
+### Connect Claude Code
+
+Run this inside the project you want to protect. Use full paths:
+
+```bash
+claude mcp add agentmcp -- uv run --directory "full/path/to/AgentMCP" agentmcp serve "full/path/to/project"
+```
+
+Then ask Claude Code to "check the project with agentmcp".
+
+### Run the tests
+
+```bash
+uv run pytest
+```
+
 ## Documents
 
 - [Project plan](docs/PLAN.md)
+- [How it is built](docs/DESIGN.md)
 - [Team rules](CONTRIBUTING.md)
 
 ## Team

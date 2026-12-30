@@ -7,7 +7,7 @@ Weeks are project weeks. Weeks 1–15 are FYP-1 and weeks 16–30 are FYP-2.
 - [ ] Agree on the test cases and expected answers
 - [ ] Get the supervisor's approval for the eight agent tasks
 - [ ] Agree on one record format for all warnings
-- [ ] Choose Betterleaks or Gitleaks
+- [x] Choose Betterleaks or Gitleaks: Betterleaks
 - [ ] Prepare the CampusDesk starting project
 
 ## Building and testing
