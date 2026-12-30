@@ -1,0 +1,23 @@
+[project]
+name = "agentmcp"
+version = "0.1.0"
+description = "Shows an AI coding agent which security warnings are new since it started work."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "bandit==1.9.4",
+    "mcp>=2.4,<3",
+]
+
+[project.scripts]
+agentmcp = "agentmcp.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
