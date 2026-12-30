@@ -1,5 +1,6 @@
 """The two things AgentMCP does. The command line and the server both use this."""
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from agentmcp.matching import MatchResult, match_findings
@@ -8,7 +9,10 @@ from agentmcp.privacy import line_fingerprints, protect
 from agentmcp.scanners.bandit import BanditScanner
 from agentmcp.scanners.base import Scanner
 from agentmcp.scanners.betterleaks import BetterleaksScanner
+from agentmcp.scanners.osv import OsvScanner, package_files
+from agentmcp.scanners.trivy import TrivyScanner
 from agentmcp.snapshot import Baseline, BaselineStore, ProjectFiles, read_project
+from agentmcp.tools import Toolbox
 
 
 class AgentMCPError(Exception):
@@ -32,7 +36,13 @@ class Service:
     ) -> None:
         self.root = root.resolve()
         self.store = store or BaselineStore()
-        self.scanners = scanners or [BanditScanner(), BetterleaksScanner()]
+        self.tools = Toolbox(self.store.folder)
+        self.scanners = scanners or [
+            BanditScanner(),
+            BetterleaksScanner(),
+            OsvScanner(self.tools),
+            TrivyScanner(self.tools),
+        ]
 
     def create_baseline(self, replace: bool = False) -> tuple[Baseline, Check]:
         if not replace and self.store.load(self.root):
@@ -45,7 +55,10 @@ class Service:
             reasons = "; ".join(_describe(error) for error in check.errors)
             raise AgentMCPError(f"No starting copy was saved: the check failed. {reasons}")
         lines = check.lines_of({finding.path for finding in check.findings})
-        return self.store.save(self.root, check.findings, lines), check
+        baseline = self.store.save(
+            self.root, check.findings, lines, self.tools.lists_id()
+        )
+        return baseline, check
 
     def check_project(self) -> CheckReport:
         baseline = self._baseline()
@@ -73,12 +86,22 @@ class Service:
             not_checked=match.not_checked,
             existing_count=len(match.existing),
             errors=check.errors,
-            skipped=check.project.skipped,
+            skipped=sorted(check.project.skipped),
+            notes=self._notes(baseline, check.project),
         )
 
     def existing_warnings(self) -> list[Finding]:
         """The warnings the project had when the starting copy was made."""
         return self._baseline().findings
+
+    def _notes(self, baseline: Baseline, project: ProjectFiles) -> list[str]:
+        if baseline.package_lists == self.tools.lists_id() or not package_files(project):
+            return []
+        note = (
+            "The list of unsafe packages was changed after the starting copy was made. "
+            "Warnings about packages that look new may be old."
+        )
+        return [note]
 
     def _baseline(self) -> Baseline:
         baseline = self.store.load(self.root)
@@ -91,7 +114,13 @@ class Service:
             project = read_project(self.root)
         except OSError as error:
             raise AgentMCPError(str(error)) from error
-        results = {scanner.name: scanner.scan(project) for scanner in self.scanners}
+        # Each scanner is a separate program, so they can run at the same time.
+        with ThreadPoolExecutor() as pool:
+            scans = pool.map(lambda scanner: scanner.scan(project), self.scanners)
+            results = {
+                scanner.name: result
+                for scanner, result in zip(self.scanners, scans, strict=True)
+            }
         return Check(project, results, self.store.hash_key())
 
 

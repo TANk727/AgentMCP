@@ -93,8 +93,22 @@ def test_stop_catches_what_the_edit_hook_missed(service, write):
     result = stop(service)
     assert result["decision"] == "block"
     assert "B307" in result["reason"]
-    # Told once: the agent may finish now, and the developer sees what is left.
+    assert result["systemMessage"] == "AgentMCP: Warnings: 1 new."
+    # Nothing changed since, such as when the developer only asked a question.
+    assert stop(service) == {}
+
+
+def test_developer_is_told_again_when_something_changes(service, write, after_edit):
+    write("a.py", "x = 1\n")
+    service.create_baseline()
+    write("a.py", EVAL)
+    assert after_edit()
     assert stop(service) == {"systemMessage": "AgentMCP: Warnings: 1 new."}
+    assert after_edit() == ""  # an edit in between must not repeat it
+    assert stop(service) == {}
+    write("a.py", EVAL + "\n\n" + SHELL_CALL)
+    assert after_edit()
+    assert stop(service) == {"systemMessage": "AgentMCP: Warnings: 3 new."}
 
 
 def test_stop_does_not_repeat_what_the_edit_hook_said(service, write, after_edit):

@@ -24,6 +24,7 @@ def run_program(
     folder: Path,
     timeout_seconds: float,
     environment: dict[str, str] | None = None,
+    good_codes: tuple[int, ...] = (0, 1),
 ) -> str:
     """Run a scanner in the project folder and return what it printed."""
     try:
@@ -42,8 +43,8 @@ def run_program(
         raise ScannerFailed(f"{name} took longer than {timeout_seconds} seconds") from None
     except OSError as error:
         raise ScannerFailed(f"{name} could not start: {error}") from error
-    # 0 = no warnings, 1 = warnings. Anything else means it did not finish.
-    if process.returncode not in (0, 1):
+    # Usually 0 = no warnings and 1 = warnings. Others mean it did not finish.
+    if process.returncode not in good_codes:
         detail = process.stderr.strip()[-500:]
         raise ScannerFailed(f"{name} stopped (code {process.returncode}): {detail}")
     return process.stdout

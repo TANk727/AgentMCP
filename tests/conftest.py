@@ -3,7 +3,23 @@ from pathlib import Path
 
 import pytest
 
+from agentmcp.snapshot import data_folder
+from agentmcp.tools import OSV, TRIVY, Toolbox
+
 SHELL_CALL = "import subprocess\n\n\ndef run(command):\n    subprocess.run(command, shell=True)\n"
+
+# Worked out now, because some tests change where the data folder is.
+INSTALLED = Toolbox(data_folder())
+
+
+@pytest.fixture
+def real_tools() -> Toolbox:
+    """The scanners from "agentmcp setup". Without them, the test is skipped."""
+    ready = [INSTALLED.program(OSV), INSTALLED.program(TRIVY)]
+    ready.append(INSTALLED.package_list("PyPI"))
+    if not all(path.exists() for path in ready):
+        pytest.skip("run: agentmcp setup")
+    return INSTALLED
 
 
 @pytest.fixture

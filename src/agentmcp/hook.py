@@ -4,6 +4,7 @@ Claude Code runs this after the agent edits a file (PostToolUse) and when the
 agent is about to finish (Stop). It sends JSON to us and reads our JSON answer.
 """
 
+import hashlib
 import json
 from collections import Counter
 
@@ -42,9 +43,17 @@ def answer(service: Service, event: dict) -> dict:
     else:
         # A warning may be missing only because its file was not checked.
         remember = told | set(current)
+
+    # Tell the developer what is still open, but only when it has changed.
+    state = "said " + hashlib.sha256("\n".join(sorted(current)).encode()).hexdigest()
+    show = name == "Stop" and bool(current) and state not in told
+    if name == "Stop":
+        remember = {key for key in remember if not key.startswith("said ")} | {state}
+    else:
+        remember |= {key for key in told if key.startswith("said ")}
     service.store.remember_told(service.root, session, remember)
 
-    message = _message(untold) if untold else ""
+    message = _message(untold, report.notes) if untold else ""
     if name == "PostToolUse":
         if not message:
             return {}
@@ -58,7 +67,7 @@ def answer(service: Service, event: dict) -> dict:
         return {}
 
     result = {}
-    if current:
+    if show:
         result["systemMessage"] = f"AgentMCP: {report.summary}"
     # If the agent is already continuing because of us, let it finish.
     if message and not event.get("stop_hook_active"):
@@ -112,11 +121,11 @@ def _describe_trouble(report: CheckReport) -> str:
     )
 
 
-def _message(untold: list[str]) -> str:
+def _message(untold: list[str], notes: list[str]) -> str:
     lines = ["AgentMCP compared the project with its starting copy and found:"]
     lines += untold[:MOST_SHOWN]
     if len(untold) > MOST_SHOWN:
         lines.append(
             f"- and {len(untold) - MOST_SHOWN} more. Call check_project to see all."
         )
-    return "\n".join([*lines, ADVICE])
+    return "\n".join([*lines, *notes, ADVICE])

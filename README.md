@@ -4,7 +4,7 @@ A security framework for AI-assisted software development.
 
 AgentMCP checks code while an AI coding agent is writing it. It shows which security problems are new, sends them back to the agent, and checks whether each repair is real.
 
-> **Status:** first working version. It checks Python code with Bandit, looks for passwords and keys with Betterleaks, separates new warnings from old ones, answers a coding agent over MCP, and tells Claude Code about new warnings automatically. Not built yet: checking repairs, saved reports, and the scanners for packages and Dockerfiles.
+> **Status:** first working version. It checks Python code with Bandit, looks for passwords and keys with Betterleaks, for unsafe packages with OSV-Scanner and for unsafe Dockerfiles with Trivy, separates new warnings from old ones, answers a coding agent over MCP, and tells Claude Code about new warnings automatically. Not built yet: checking repairs, and saved reports.
 
 ## How it will work
 
@@ -34,6 +34,14 @@ You need [uv](https://docs.astral.sh/uv/). It installs Python 3.14 if you do not
 ```bash
 uv sync
 ```
+
+Download the scanners for packages and Dockerfiles (about 160 MB, once). You can skip this if your project has neither:
+
+```bash
+uv run agentmcp setup
+```
+
+Add `--npm` to check JavaScript packages too (226 MB more).
 
 Save a starting copy of the project you want to protect, **before** the agent begins:
 

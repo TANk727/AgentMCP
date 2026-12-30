@@ -75,3 +75,4 @@ class CheckReport:
     existing_count: int
     errors: list[CheckError]
     skipped: list[str]  # folders and files left out on purpose
+    notes: list[str]  # other things to know when reading the result

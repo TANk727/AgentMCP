@@ -54,6 +54,7 @@ class Baseline:
     created_at: str
     findings: list[Finding]
     lines: dict[str, list[str]]
+    package_lists: str = ""  # which lists of unsafe packages were installed
 
 
 def _is_python(path: str) -> bool:
@@ -167,6 +168,10 @@ class BaselineStore:
         )
         connection.execute("CREATE TABLE IF NOT EXISTS hash_key (value BLOB NOT NULL)")
         connection.execute(
+            "CREATE TABLE IF NOT EXISTS package_lists ("
+            "project TEXT PRIMARY KEY, lists TEXT NOT NULL)"
+        )
+        connection.execute(
             "CREATE TABLE IF NOT EXISTS told ("
             "project TEXT, session TEXT, updated_at TEXT NOT NULL,"
             "warnings TEXT NOT NULL, PRIMARY KEY (project, session))"
@@ -210,12 +215,17 @@ class BaselineStore:
         return os.path.normcase(root.resolve())
 
     def save(
-        self, root: Path, findings: list[Finding], lines: dict[str, list[str]]
+        self,
+        root: Path,
+        findings: list[Finding],
+        lines: dict[str, list[str]],
+        package_lists: str = "",
     ) -> Baseline:
         baseline = Baseline(
             created_at=datetime.now(UTC).isoformat(timespec="seconds"),
             findings=findings,
             lines=lines,
+            package_lists=package_lists,
         )
         with closing(self._connect()) as connection, connection:
             connection.execute(
@@ -227,19 +237,26 @@ class BaselineStore:
                     json.dumps(lines),
                 ),
             )
+            connection.execute(
+                "INSERT OR REPLACE INTO package_lists VALUES (?, ?)",
+                (self._key(root), package_lists),
+            )
         return baseline
 
     def load(self, root: Path) -> Baseline | None:
         with closing(self._connect()) as connection:
             row = connection.execute(
-                "SELECT created_at, findings, lines FROM baselines WHERE project = ?",
+                "SELECT created_at, findings, lines, COALESCE(lists, '')"
+                " FROM baselines LEFT JOIN package_lists USING (project)"
+                " WHERE project = ?",
                 (self._key(root),),
             ).fetchone()
         if row is None:
             return None
-        created_at, findings, lines = row
+        created_at, findings, lines, package_lists = row
         return Baseline(
             created_at,
             [Finding(**finding) for finding in json.loads(findings)],
             json.loads(lines),
+            package_lists,
         )

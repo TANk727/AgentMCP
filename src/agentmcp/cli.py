@@ -29,6 +29,15 @@ def main(arguments: list[str] | None = None) -> int:
     connect = commands.add_parser(
         "connect", help="make Claude Code show new warnings automatically"
     )
+    setup = commands.add_parser(
+        "setup", help="download the scanners for packages and Dockerfiles"
+    )
+    setup.add_argument(
+        "--npm", action="store_true", help="also check JavaScript packages (226 MB)"
+    )
+    setup.add_argument(
+        "--update", action="store_true", help="get today's list of unsafe packages"
+    )
     hook = commands.add_parser("hook", help="used by Claude Code, not by people")
     for command in (baseline, check, serve, connect, hook):
         command.add_argument("project", type=Path, nargs="?", default=Path("."))
@@ -39,6 +48,8 @@ def main(arguments: list[str] | None = None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
     try:
+        if options.command == "setup":
+            return _setup(options.npm, options.update)
         if options.command == "baseline":
             return _baseline(options.project, options.replace)
         if options.command == "check":
@@ -86,6 +97,17 @@ def _serve(project: Path) -> int:
     return 0
 
 
+def _setup(npm: bool, update: bool) -> int:
+    from agentmcp.setup import SetupFailed, set_up
+
+    try:
+        set_up(npm, update, say=print)
+    except SetupFailed as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def _connect(project: Path) -> int:
     from agentmcp.connect import connect
 
@@ -126,6 +148,8 @@ def _print_report(report: CheckReport) -> None:
         print(f"  NOT CHECKED  {error.path or 'general'}: {error.reason}")
     if report.skipped:
         print(f"Skipped: {', '.join(report.skipped)}")
+    for note in report.notes:
+        print(f"Note: {note}")
     print(f"Existing warnings still present: {report.existing_count}")
 
 
