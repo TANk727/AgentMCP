@@ -23,7 +23,9 @@ cli.py / server.py  →  service.py  →  snapshot.py          read the text fil
 | `privacy.py` | Hides passwords and keys, and makes fingerprints of code. |
 | `matching.py` | Decides which warnings are new. It opens no files, so it is easy to test. |
 | `service.py` | Joins the parts. The command line and the server both use it. |
-| `cli.py` | Commands for the developer: `baseline`, `check`, `serve`. |
+| `cli.py` | Commands for the developer: `baseline`, `check`, `connect`, `serve`. |
+| `hook.py` | Tells Claude Code about new warnings without being asked. |
+| `connect.py` | Adds the hooks to a project's Claude Code settings. |
 | `server.py` | MCP tools for the agent: `check_project`, `list_existing_warnings`. |
 
 ## Rule 1: a failed check never looks clean
@@ -79,8 +81,24 @@ Fingerprints also solve another problem. If an agent swaps one key for another, 
 
 **`.env` files.** The right repair for a key in the code is to move it to a `.env` file that Git ignores. Such a file is therefore not checked for keys, and is listed under `skipped`. A `.env` file that Git does *not* ignore is checked.
 
+## Rule 5: tell the agent early, but only once
+
+Claude Code can run a program at set moments, called hooks. We use two:
+
+| Moment | Hook | What we do |
+|---|---|---|
+| After an edit | `PostToolUse` | Add new, changed and moved warnings to what the agent sees |
+| Before finishing | `Stop` | Catch files changed another way, such as by a shell command. Show the developer what is still open |
+
+- **Once per session.** Repeating the list after every edit would distract the agent, so we remember what it was told. If a warning goes away and comes back, it is told again. The name we remember has no line number, because edits above it would change that.
+- **No endless loop.** A `Stop` hook can make the agent continue. If it is already continuing because of one (`stop_hook_active`), we let it finish.
+- **Our own errors do not stop the agent.** Exit code 2 would be an order to the agent, so the hook never uses it. With exit code 1, the developer sees an error and work goes on.
+- **Settings are handled with care.** Other settings are kept. If the file cannot be understood, it is not changed.
+
 ## Known limits
 
+- Automatic warnings work only with Claude Code. Other agents must call `check_project`.
+- An agent that can edit files could remove the hooks from the settings.
 - **An agent that can run commands could run `agentmcp baseline --replace` itself.** Every report shows when the starting copy was made, so compare that with when you made it. You can also deny the command in Claude Code's permission settings.
 - "Resolved" means Bandit no longer reports the warning. It does not prove a good repair; that is the week 22 work.
 - `list_existing_warnings` shows the starting copy's list. Some of those may have been fixed since.

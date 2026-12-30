@@ -9,7 +9,7 @@ import sys
 import tokenize
 from contextlib import closing
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from agentmcp.models import CheckError, Finding
@@ -27,6 +27,8 @@ MAX_FILE_BYTES = 5_000_000
 
 # Change this when the saved format changes; old starting copies are then removed.
 FORMAT_VERSION = 2
+
+REMEMBER_SESSIONS = timedelta(days=30)
 
 
 @dataclass(frozen=True)
@@ -164,8 +166,34 @@ class BaselineStore:
             "findings TEXT NOT NULL, lines TEXT NOT NULL)"
         )
         connection.execute("CREATE TABLE IF NOT EXISTS hash_key (value BLOB NOT NULL)")
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS told ("
+            "project TEXT, session TEXT, updated_at TEXT NOT NULL,"
+            "warnings TEXT NOT NULL, PRIMARY KEY (project, session))"
+        )
         connection.commit()
         return connection
+
+    def told(self, root: Path, session: str) -> set[str]:
+        """Names of the warnings the agent already heard about in this session."""
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT warnings FROM told WHERE project = ? AND session = ?",
+                (self._key(root), session),
+            ).fetchone()
+        return set(json.loads(row[0])) if row else set()
+
+    def remember_told(self, root: Path, session: str, warnings: set[str]) -> None:
+        now = datetime.now(UTC)
+        with closing(self._connect()) as connection, connection:
+            connection.execute(
+                "INSERT OR REPLACE INTO told VALUES (?, ?, ?, ?)",
+                (self._key(root), session, now.isoformat(), json.dumps(sorted(warnings))),
+            )
+            connection.execute(
+                "DELETE FROM told WHERE updated_at < ?",
+                ((now - REMEMBER_SESSIONS).isoformat(),),
+            )
 
     def hash_key(self) -> bytes:
         """The random key for fingerprints, made once on each computer."""

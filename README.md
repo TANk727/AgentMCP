@@ -4,7 +4,7 @@ A security framework for AI-assisted software development.
 
 AgentMCP checks code while an AI coding agent is writing it. It shows which security problems are new, sends them back to the agent, and checks whether each repair is real.
 
-> **Status:** first working version. It checks Python code with Bandit, looks for passwords and keys with Betterleaks, separates new warnings from old ones, and answers a coding agent over MCP. Not built yet: watching for saved files, sending warnings automatically (for now the agent has to ask), checking repairs, and the other scanners.
+> **Status:** first working version. It checks Python code with Bandit, looks for passwords and keys with Betterleaks, separates new warnings from old ones, answers a coding agent over MCP, and tells Claude Code about new warnings automatically. Not built yet: checking repairs, saved reports, and the scanners for packages and Dockerfiles.
 
 ## How it will work
 
@@ -60,6 +60,16 @@ claude mcp add agentmcp -- uv run --directory "full/path/to/AgentMCP" agentmcp s
 In PowerShell, put quotes around the two dashes: `"--"`.
 
 Then ask Claude Code to "check the project with agentmcp".
+
+### Get warnings automatically
+
+With the step above, Claude Code checks only when it is asked. To have new warnings sent to it after every edit, run this in the AgentMCP folder:
+
+```bash
+uv run agentmcp connect "full/path/to/project"
+```
+
+Then restart Claude Code. This adds two hooks to `.claude/settings.local.json` in the project. To turn it off, delete them from that file. It works only with Claude Code.
 
 ### Connect another agent
 

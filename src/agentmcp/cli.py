@@ -26,7 +26,11 @@ def main(arguments: list[str] | None = None) -> int:
     )
     check.add_argument("--json", action="store_true", help="print the full report")
     serve = commands.add_parser("serve", help="start the MCP server for an agent")
-    for command in (baseline, check, serve):
+    connect = commands.add_parser(
+        "connect", help="make Claude Code show new warnings automatically"
+    )
+    hook = commands.add_parser("hook", help="used by Claude Code, not by people")
+    for command in (baseline, check, serve, connect, hook):
         command.add_argument("project", type=Path, nargs="?", default=Path("."))
 
     options = parser.parse_args(arguments)
@@ -39,6 +43,10 @@ def main(arguments: list[str] | None = None) -> int:
             return _baseline(options.project, options.replace)
         if options.command == "check":
             return _check(options.project, options.json)
+        if options.command == "connect":
+            return _connect(options.project)
+        if options.command == "hook":
+            return _hook(options.project)
         return _serve(options.project)
     except AgentMCPError as error:
         print(f"Error: {error}", file=sys.stderr)
@@ -75,6 +83,31 @@ def _serve(project: Path) -> int:
     from agentmcp.server import build_server
 
     build_server(project).run()
+    return 0
+
+
+def _connect(project: Path) -> int:
+    from agentmcp.connect import connect
+
+    file, changed = connect(project)
+    print(f"{'Connected' if changed else 'Already connected'}: {file}")
+    print("Restart Claude Code in that project if it is open.")
+    if not Service(project).store.load(project):
+        print(f'Next, save a starting copy: agentmcp baseline "{project}"')
+    return 0
+
+
+def _hook(project: Path) -> int:
+    """Never return 2: Claude Code would take that as an order to the agent."""
+    from agentmcp.hook import run
+
+    try:
+        # Read bytes, because Windows may expect text that is not UTF-8.
+        if output := run(Service(project), sys.stdin.buffer.read()):
+            print(output)
+    except Exception as error:  # noqa: BLE001 - our bugs must not stop the agent
+        print(f"AgentMCP did not check this: {error!r}", file=sys.stderr)
+        return 1
     return 0
 
 
