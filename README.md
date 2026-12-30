@@ -57,7 +57,44 @@ Run this inside the project you want to protect. Use full paths:
 claude mcp add agentmcp -- uv run --directory "full/path/to/AgentMCP" agentmcp serve "full/path/to/project"
 ```
 
+In PowerShell, put quotes around the two dashes: `"--"`.
+
 Then ask Claude Code to "check the project with agentmcp".
+
+### Connect another agent
+
+AgentMCP works with any agent that can start a local MCP server. The start command is always the same:
+
+```bash
+uv run --directory "full/path/to/AgentMCP" agentmcp serve "full/path/to/project"
+```
+
+Only the settings file differs. On Windows, write paths with `/`, such as `C:/Users/me/AgentMCP`.
+
+**VS Code Copilot** (`.mcp.json` in the project folder) and **Gemini CLI** (`.gemini/settings.json` in the project folder):
+
+```json
+{
+  "mcpServers": {
+    "agentmcp": {
+      "command": "uv",
+      "args": ["run", "--directory", "full/path/to/AgentMCP", "agentmcp", "serve", "full/path/to/project"]
+    }
+  }
+}
+```
+
+For VS Code, also add `"type": "stdio"` and `"tools": ["*"]` beside `"command"`. Gemini CLI starts the server only in a folder you trust; run `gemini trust` there.
+
+**Codex** (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.agentmcp]
+command = "uv"
+args = ["run", "--directory", "full/path/to/AgentMCP", "agentmcp", "serve", "full/path/to/project"]
+```
+
+These settings follow each tool's own documentation or source code, but we have only tested the connection with Claude Code. For any other agent, look up "MCP server" in its documentation and use the start command above.
 
 ### Run the tests
 
